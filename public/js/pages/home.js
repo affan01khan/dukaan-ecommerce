@@ -1,0 +1,44 @@
+import { api } from '../api.js';
+import { html, render, money } from '../ui.js';
+import { productGrid, skeletonGrid } from '../components.js';
+import { state } from '../store.js';
+import { go, qs } from '../app.js';
+
+export default async function home({ view, title }) {
+  title('Online store');
+  render(view, html`<div class="container"><div class="hero"><div></div><div></div></div>${skeletonGrid(4)}</div>`);
+  const [{ categories }, featured, newest] = await Promise.all([
+    api('/categories'), api('/products?featured=1&limit=8'), api('/products?sort=newest&limit=4'),
+  ]);
+
+  render(view, html`<div class="container">
+    <section class="hero">
+      <div>
+        <h1>Everything you need, delivered to your door.</h1>
+        <p class="lead">Electronics, fashion, home and more from one store. Pay with Cash on Delivery and track every order from the moment you place it.</p>
+        <form id="hero-search" role="search"><input type="search" name="q" placeholder="Try “earbuds”, “kurta” or “notebook”" aria-label="Search products"><button class="btn lg">Search</button></form>
+        <div class="chips" aria-label="Popular categories">${categories.slice(0, 5).map((c) => html`<a class="chip" href="#/shop?category=${c.slug}">${c.icon} ${c.name}</a>`)}</div>
+      </div>
+      <div class="mosaic" aria-label="Shop by category">
+        ${categories.slice(0, 6).map((c) => html`<a class="tile" href="#/shop?category=${c.slug}"><span class="e" aria-hidden="true">${c.icon}</span><b>${c.name}</b></a>`)}
+      </div>
+    </section>
+
+    <section class="trust" aria-label="Why shop with us">
+      <div><span class="e">💵</span><div><b>Cash on Delivery</b><span class="muted">Pay when your order arrives, or use card in test mode.</span></div></div>
+      <div><span class="e">🚚</span><div><b>Free delivery over ${money(state.config.freeShippingOver)}</b><span class="muted">Otherwise a flat ${money(state.config.shippingFee)} anywhere in Pakistan.</span></div></div>
+      <div><span class="e">📦</span><div><b>Track every order</b><span class="muted">See each step from confirmed to delivered.</span></div></div>
+    </section>
+
+    <div class="section-head"><h2>Featured picks</h2><a href="#/shop?featured=1">See all featured</a></div>
+    ${productGrid(featured.products)}
+
+    <div class="section-head"><h2>New arrivals</h2><a href="#/shop?sort=newest">See all new</a></div>
+    ${productGrid(newest.products)}
+  </div>`);
+
+  view.querySelector('#hero-search').addEventListener('submit', (e) => {
+    e.preventDefault();
+    go('/shop' + qs({ q: new FormData(e.target).get('q').trim() }));
+  });
+}
