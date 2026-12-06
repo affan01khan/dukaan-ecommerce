@@ -16,20 +16,53 @@ const { CATEGORIES, PRODUCTS } = require('./catalog');
 const GRADIENT = Object.fromEntries(CATEGORIES.map((c) => [c[0], c[3]]));
 const CAT_ICON = Object.fromEntries(CATEGORIES.map((c) => [c[0], c[1]]));
 
-function makeSvg(emoji, [light, mid], seed) {
-  const tilt = ((seed % 5) - 2) * 2;
+const COLORS = {
+  'pearl white': '#f3efe6', 'midnight blue': '#1a2550', 'light blue': '#a9cdf0', 'sky blue': '#8ec5f0', 'rose gold': '#d9a08f', 'light wash': '#8fb0d8', 'dark wash': '#2c4a73',
+  'gold-tone': '#d4af37', black: '#1c1f24', white: '#f4f4f4', brown: '#7b4a2d', tan: '#c9a27a', navy: '#1b2a49', grey: '#8a8f98', blue: '#2f6fd0', red: '#c43b3b',
+  green: '#2f8f5b', olive: '#6b7a3a', maroon: '#7a1f2b', silver: '#c3c8d0', gold: '#d4af37', pink: '#ec7fa9', beige: '#d9c7a3', lavender: '#b9a6e8', charcoal: '#3b4048',
+  cream: '#efe6cf', khaki: '#b8a77a', teal: '#1f8a8a', orange: '#e8872b', yellow: '#f2c230', burgundy: '#6d1a2d', mustard: '#d7a81e', emerald: '#1f8f63', sage: '#9fb59a',
+  titanium: '#9aa3ad', nude: '#e0b8a0', camel: '#c19a6b', rose: '#e58fa3', sand: '#d8c29d', pastel: '#f3c9dd', ivory: '#f5efdc', brass: '#b5893b', onyx: '#2a2a2e',
+};
+const colorOf = (v) => {
+  const low = (v || '').toLowerCase();
+  const key = Object.keys(COLORS).sort((x, y) => y.length - x.length).find((k) => low.includes(k));
+  return key ? COLORS[key] : null;
+};
+const xml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function wrap(text, max = 17) {
+  const lines = []; let cur = '';
+  for (const w of text.split(' ')) {
+    if ((cur + ' ' + w).trim().length > max && cur) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim();
+  }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 3);
+}
+
+/** Clean placeholder card used until real photos exist: category tint, a swatch in the product's real colour, and its name. */
+function makeSvg({ name, cat, icon, palette: [light, mid], seed }) {
+  const m = /^(.*?)\s*\((.*)\)\s*$/.exec(name);
+  const base = m ? m[1] : name;
+  const variant = m ? m[2] : '';
+  const swatch = colorOf(variant);
+  const lines = wrap(base);
+  const cy = 230;
+  const text = lines.map((l, i) => `<text x="300" y="${420 + i * 44}" text-anchor="middle" font-size="36" font-weight="700" fill="#17202e" font-family="'Segoe UI',Arial,sans-serif">${xml(l)}</text>`).join('');
+  const labelY = 420 + lines.length * 44 + 14;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
 <defs>
-<radialGradient id="bg" cx="50%" cy="36%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="${light}"/><stop offset="1" stop-color="${mid}"/></radialGradient>
-<linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></linearGradient>
-<filter id="blur" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="13"/></filter>
-<filter id="ds" x="-25%" y="-25%" width="150%" height="160%"><feDropShadow dx="0" dy="16" stdDeviation="13" flood-color="#10202f" flood-opacity=".3"/></filter>
+<radialGradient id="bg" cx="50%" cy="30%" r="85%"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="${light}"/><stop offset="1" stop-color="${mid}"/></radialGradient>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="14" stdDeviation="12" flood-color="#10202f" flood-opacity=".28"/></filter>
 </defs>
 <rect width="600" height="600" fill="url(#bg)"/>
-<rect y="420" width="600" height="180" fill="url(#floor)"/>
-<line x1="0" y1="420" x2="600" y2="420" stroke="#fff" stroke-opacity=".7" stroke-width="2"/>
-<ellipse cx="300" cy="455" rx="140" ry="17" fill="#0b1a28" opacity=".35" filter="url(#blur)"/>
-<g transform="rotate(${tilt} 300 330)" filter="url(#ds)"><text x="300" y="400" font-size="270" text-anchor="middle" font-family="'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif">${emoji}</text></g>
+<circle cx="${100 + (seed % 4) * 120}" cy="${80 + (seed % 3) * 30}" r="150" fill="#fff" opacity=".35"/>
+<g filter="url(#sh)">
+  <circle cx="300" cy="${cy}" r="124" fill="#fff"/>
+  <circle cx="300" cy="${cy}" r="108" fill="${swatch || mid}" ${swatch === '#f4f4f4' || swatch === '#f3efe6' || swatch === '#f5efdc' ? 'stroke="#d5d8de" stroke-width="2"' : ''}/>
+  ${swatch ? '' : `<text x="300" y="${cy + 34}" text-anchor="middle" font-size="96" font-family="'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif">${icon}</text>`}
+</g>
+${text}
+${variant ? `<text x="300" y="${labelY}" text-anchor="middle" font-size="26" fill="#4b5a6b" font-family="'Segoe UI',Arial,sans-serif">${xml(variant)}</text>` : ''}
+<text x="30" y="46" font-size="22" font-weight="600" fill="#4b5a6b" font-family="'Segoe UI',Arial,sans-serif">${xml(cat)}</text>
 </svg>`;
 }
 
@@ -77,7 +110,7 @@ function runSeed() {
   const prodIds = [];
   PRODUCTS.forEach(([cat, name, emoji, price, cmp, stock, featured, desc], i) => {
     const slug = slugify(name);
-    fs.writeFileSync(path.join(IMG_DIR, `${slug}.svg`), makeSvg(emoji, GRADIENT[cat], i));
+    fs.writeFileSync(path.join(IMG_DIR, `${slug}.svg`), makeSvg({ name, cat, icon: emoji, palette: GRADIENT[cat], seed: i }));
     const hasPhoto = fs.existsSync(path.join(IMG_DIR, `${slug}.jpg`)); // created by "npm run images"
     prodIds.push(addProd.run(catId[cat], name, slug, `DK-${String(1000 + i)}`, desc, price, cmp, stock, `/img/products/${slug}.${hasPhoto ? 'jpg' : 'svg'}`, featured, day(Math.max(0, 60 - Math.floor((i * 60) / PRODUCTS.length)))).lastInsertRowid);
   });
