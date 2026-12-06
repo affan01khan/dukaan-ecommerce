@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f766e"/><stop offset="1" stop-color="#134e4a"/></linearGradient></defs>
+<rect width="600" height="600" fill="url(#g)"/>
+<circle cx="460" cy="125" r="177" fill="#fff" opacity=".08"/>
+<circle cx="115" cy="520" r="137" fill="#fff" opacity=".07"/>
+<ellipse cx="300" cy="470" rx="150" ry="22" fill="#000" opacity=".22"/>
+<text x="300" y="360" font-size="240" text-anchor="middle" font-family="'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif">⌚</text>
+</svg>
