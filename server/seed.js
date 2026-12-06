@@ -3,64 +3,53 @@
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+const config = require('./config');
 const db = require('./db');
-const { slugify } = require('./lib/validate');
+const v = require('./lib/validate');
+const { slugify } = v;
 
 const IMG_DIR = path.join(__dirname, '..', 'public', 'img', 'products');
 
-const CATEGORIES = [
-  ['Electronics', '📱', 'Phones, audio, wearables and everyday gadgets.', ['#0f766e', '#134e4a']],
-  ['Fashion', '👕', 'Clothing, shoes and accessories for every season.', ['#7c3aed', '#4c1d95']],
-  ['Home & Kitchen', '🏠', 'Cookware, decor and small appliances.', ['#c2410c', '#7c2d12']],
-  ['Beauty & Care', '🧴', 'Skincare, fragrance and grooming.', ['#be185d', '#831843']],
-  ['Books & Stationery', '📚', 'Books, notebooks and desk essentials.', ['#1d4ed8', '#1e3a8a']],
-  ['Sports & Outdoors', '⚽', 'Gear for training, cricket and the outdoors.', ['#15803d', '#14532d']],
-];
-
-// [category, name, emoji, price, compare_price, stock, featured, description]
-const PRODUCTS = [
-  ['Electronics', 'Wireless Earbuds Pro', '🎧', 7499, 9999, 40, 1, 'Active noise cancellation, 28-hour battery with the charging case and touch controls. Sweat resistant for the gym.'],
-  ['Electronics', 'Smart Watch Active 2', '⌚', 12999, 15999, 25, 1, 'AMOLED display, heart-rate and sleep tracking, GPS and a 7-day battery. Works with Android and iOS.'],
-  ['Electronics', 'Portable Bluetooth Speaker', '🔊', 4999, null, 60, 0, 'Waterproof (IP67) speaker with 12 hours of playtime and deep bass. Pairs two speakers for stereo sound.'],
-  ['Electronics', '20,000 mAh Power Bank', '🔋', 3499, 4299, 80, 0, 'Fast-charging power bank with two USB ports and USB-C. Charges a phone about five times.'],
-  ['Electronics', 'Mechanical Keyboard K87', '⌨️', 8999, null, 18, 1, 'Tenkeyless mechanical keyboard with hot-swappable switches and white backlight.'],
-  ['Fashion', 'Classic Cotton Kurta', '👕', 3299, 3999, 55, 1, 'Breathable pure-cotton kurta with a tailored fit. Soft after the first wash and easy to iron.'],
-  ['Fashion', 'Leather Peshawari Chappal', '👞', 4599, null, 30, 0, 'Hand-stitched genuine leather chappal with a cushioned insole. Built to last years.'],
-  ['Fashion', 'Everyday Canvas Backpack', '🎒', 2799, 3499, 45, 0, 'Water-resistant 24-litre backpack with a padded laptop sleeve (fits 15.6 inch) and hidden anti-theft pocket.'],
-  ['Fashion', 'Polarised Aviator Sunglasses', '🕶️', 1999, null, 70, 0, 'Lightweight metal frame with UV400 polarised lenses. Includes a hard case and cleaning cloth.'],
-  ['Fashion', 'Wool Blend Shawl', '🧣', 3899, 4799, 22, 1, 'Soft wool-blend shawl with a woven border. Warm without being heavy.'],
-  ['Home & Kitchen', 'Non-stick Karahi 32 cm', '🍳', 3299, 3999, 35, 1, 'Heavy-gauge non-stick karahi with a stay-cool handle and glass lid. Works on gas and induction.'],
-  ['Home & Kitchen', 'Electric Kettle 1.8 L', '☕', 2599, null, 48, 0, 'Stainless steel kettle with auto shut-off and boil-dry protection. Boils a full jug in under four minutes.'],
-  ['Home & Kitchen', 'Ceramic Dinner Set (24 pcs)', '🍽️', 8499, 10499, 12, 0, 'Service for six: plates, bowls and side plates in a matte glaze. Dishwasher and microwave safe.'],
-  ['Home & Kitchen', 'Table Lamp with Wooden Base', '💡', 2199, null, 4, 0, 'Warm-light lamp with a linen shade and solid wood base. Bulb included.'],
-  ['Home & Kitchen', 'Cotton Bedsheet Set (King)', '🛏️', 4299, 5299, 28, 0, '300-thread-count cotton: one fitted-flat sheet and two pillow covers. Does not fade or pill.'],
-  ['Beauty & Care', 'Vitamin C Face Serum', '🧴', 1899, 2399, 65, 1, '15% vitamin C serum that brightens dull skin and fades marks. Fragrance free, 30 ml.'],
-  ['Beauty & Care', 'Oud Eau de Parfum 50 ml', '🌹', 5999, null, 20, 1, 'Warm oud and amber with a hint of rose. Long-lasting, concentrated 18% oil.'],
-  ['Beauty & Care', 'Beard Grooming Kit', '🪒', 2499, 2999, 38, 0, 'Beard oil, balm, wooden comb and scissors in a gift box.'],
-  ['Beauty & Care', 'SPF 50 Sunscreen Gel', '☀️', 1299, null, 90, 0, 'Lightweight, non-greasy SPF 50 PA++++ for daily use. No white cast on any skin tone.'],
-  ['Books & Stationery', 'Hardcover Dotted Notebook', '📓', 899, null, 120, 0, 'A5 hardcover notebook with 160 gsm paper that handles fountain pens. Lays flat.'],
-  ['Books & Stationery', 'Fountain Pen Gift Set', '🖋️', 2699, 3299, 33, 1, 'Brushed metal fountain pen with a fine nib, five ink cartridges and a converter.'],
-  ['Books & Stationery', 'Atomic Habits (Paperback)', '📖', 1699, null, 75, 0, 'James Clear on building good habits and breaking bad ones, one small change at a time.'],
-  ['Sports & Outdoors', 'English Willow Cricket Bat', '🏏', 14999, 17999, 10, 1, 'Grade 2 English willow with a thick edge profile and cane handle. Knocked-in and ready to play.'],
-  ['Sports & Outdoors', 'Non-slip Yoga Mat 6 mm', '🧘', 2199, 2799, 52, 0, 'Dense, eco-friendly TPE mat with alignment lines and a carry strap.'],
-  ['Sports & Outdoors', 'Insulated Steel Bottle 1 L', '🥤', 1799, null, 0, 0, 'Keeps drinks cold for 24 hours or hot for 12. Leak-proof lid, BPA free. (Back in stock soon.)'],
-];
+const { CATEGORIES, PRODUCTS } = require('./catalog');
 
 const GRADIENT = Object.fromEntries(CATEGORIES.map((c) => [c[0], c[3]]));
+const CAT_ICON = Object.fromEntries(CATEGORIES.map((c) => [c[0], c[1]]));
 
-function makeSvg(emoji, [c1, c2], seed) {
-  const r = 60 + (seed * 37) % 60;
+function makeSvg(emoji, [light, mid], seed) {
+  const tilt = ((seed % 5) - 2) * 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
-<rect width="600" height="600" fill="url(#g)"/>
-<circle cx="${480 - (seed % 5) * 20}" cy="${110 + (seed % 4) * 15}" r="${r + 80}" fill="#fff" opacity=".08"/>
-<circle cx="${90 + (seed % 3) * 25}" cy="520" r="${r + 40}" fill="#fff" opacity=".07"/>
-<ellipse cx="300" cy="470" rx="150" ry="22" fill="#000" opacity=".22"/>
-<text x="300" y="360" font-size="240" text-anchor="middle" font-family="'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif">${emoji}</text>
+<defs>
+<radialGradient id="bg" cx="50%" cy="36%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="${light}"/><stop offset="1" stop-color="${mid}"/></radialGradient>
+<linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></linearGradient>
+<filter id="blur" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="13"/></filter>
+<filter id="ds" x="-25%" y="-25%" width="150%" height="160%"><feDropShadow dx="0" dy="16" stdDeviation="13" flood-color="#10202f" flood-opacity=".3"/></filter>
+</defs>
+<rect width="600" height="600" fill="url(#bg)"/>
+<rect y="420" width="600" height="180" fill="url(#floor)"/>
+<line x1="0" y1="420" x2="600" y2="420" stroke="#fff" stroke-opacity=".7" stroke-width="2"/>
+<ellipse cx="300" cy="455" rx="140" ry="17" fill="#0b1a28" opacity=".35" filter="url(#blur)"/>
+<g transform="rotate(${tilt} 300 330)" filter="url(#ds)"><text x="300" y="400" font-size="270" text-anchor="middle" font-family="'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif">${emoji}</text></g>
 </svg>`;
 }
 
+/** Admin login comes from ADMIN_EMAIL / ADMIN_PASSWORD (never hard-coded in the repository). */
+function adminCredentials() {
+  let email = process.env.ADMIN_EMAIL;
+  let password = process.env.ADMIN_PASSWORD;
+  let generated = false;
+  if (!email || !password) {
+    if (config.isProd) throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD environment variables before starting in production.');
+    email = email || 'admin@dukaan.local';
+    password = password || crypto.randomBytes(9).toString('base64url') + 'a1'; // random, shown once in the console
+    generated = true;
+  }
+  return { email: v.email(email), password: v.password(password), generated };
+}
+
 function runSeed() {
+  const demo = !config.isProd || process.env.SEED_DEMO === '1'; // production gets the catalogue + admin only
+  const admin = adminCredentials();
   fs.mkdirSync(IMG_DIR, { recursive: true });
   db.pragma('foreign_keys = OFF');
   for (const t of ['reviews', 'order_events', 'order_items', 'orders', 'wishlist', 'cart_items', 'addresses', 'coupons', 'products', 'categories', 'users']) {
@@ -73,10 +62,12 @@ function runSeed() {
   const addUser = db.prepare('INSERT INTO users (name,email,password_hash,phone,role,created_at) VALUES (?,?,?,?,?,?)');
   const day = (n, h = 12) => new Date(Date.now() - n * 86400000 + (h - 12) * 3600000).toISOString().slice(0, 19).replace('T', ' ');
 
-  addUser.run('Store Admin', 'admin@dukaan.pk', hash('Admin@123'), '0300-0000000', 'admin', day(40));
-  addUser.run('Ayesha Khan', 'customer@dukaan.pk', hash('Customer@123'), '0321-1234567', 'customer', day(30));
-  const others = [['Bilal Ahmed', 'bilal@example.com'], ['Sana Malik', 'sana@example.com'], ['Usman Tariq', 'usman@example.com'], ['Hira Fatima', 'hira@example.com']];
-  others.forEach(([n, e], i) => addUser.run(n, e, hash('Customer@123'), `030${i}-5550100`, 'customer', day(25 - i * 3)));
+  addUser.run('Store Admin', admin.email, hash(admin.password), '', 'admin', day(40));
+  if (demo) {
+    addUser.run('Ayesha Khan', 'customer@dukaan.pk', hash('Customer@123'), '0321-1234567', 'customer', day(30));
+    const others = [['Bilal Ahmed', 'bilal@example.com'], ['Sana Malik', 'sana@example.com'], ['Usman Tariq', 'usman@example.com'], ['Hira Fatima', 'hira@example.com']];
+    others.forEach(([n, e], i) => addUser.run(n, e, hash('Customer@123'), `030${i}-5550100`, 'customer', day(25 - i * 3)));
+  }
 
   const addCat = db.prepare('INSERT INTO categories (name,slug,description,icon) VALUES (?,?,?,?)');
   const catId = {};
@@ -87,7 +78,8 @@ function runSeed() {
   PRODUCTS.forEach(([cat, name, emoji, price, cmp, stock, featured, desc], i) => {
     const slug = slugify(name);
     fs.writeFileSync(path.join(IMG_DIR, `${slug}.svg`), makeSvg(emoji, GRADIENT[cat], i));
-    prodIds.push(addProd.run(catId[cat], name, slug, `DK-${String(1000 + i)}`, desc, price, cmp, stock, `/img/products/${slug}.svg`, featured, day(30 - i)).lastInsertRowid);
+    const hasPhoto = fs.existsSync(path.join(IMG_DIR, `${slug}.jpg`)); // created by "npm run images"
+    prodIds.push(addProd.run(catId[cat], name, slug, `DK-${String(1000 + i)}`, desc, price, cmp, stock, `/img/products/${slug}.${hasPhoto ? 'jpg' : 'svg'}`, featured, day(Math.max(0, 60 - Math.floor((i * 60) / PRODUCTS.length)))).lastInsertRowid);
   });
 
   const addCoupon = db.prepare('INSERT INTO coupons (code,type,value,min_order,max_uses,expires_at) VALUES (?,?,?,?,?,?)');
@@ -95,6 +87,7 @@ function runSeed() {
   addCoupon.run('FLAT500', 'fixed', 500, 5000, 200, null);
   addCoupon.run('EID25', 'percent', 25, 10000, 50, new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10));
 
+  if (demo) {
   // sample orders spread over the last two weeks so the dashboard has something to show
   const customers = db.prepare("SELECT * FROM users WHERE role='customer'").all();
   const addOrder = db.prepare(`INSERT INTO orders (order_no,user_id,status,subtotal,discount,shipping,total,coupon_code,payment_method,payment_status,ship_name,ship_phone,ship_line1,ship_city,ship_province,ship_postal,created_at)
@@ -131,6 +124,7 @@ function runSeed() {
     [4, 'Happy with it', 'Looks good and works well. Delivery to Lahore was quick.'],
   ];
   prodIds.forEach((pid, i) => {
+    if (i % 2 === 1) return; // about half of the products have reviews
     const n = 1 + (i % 3);
     for (let k = 0; k < n; k++) {
       const [rating, title, body] = reviewText[(i + k) % reviewText.length];
@@ -138,12 +132,19 @@ function runSeed() {
     }
   });
 
-  return { products: prodIds.length };
+  }
+
+  return { products: prodIds.length, admin };
 }
 
-module.exports = { runSeed };
+function announceAdmin(a) {
+  console.log(`\n  Admin login: ${a.email}${a.generated ? `  /  ${a.password}   (generated, shown once. Set ADMIN_EMAIL and ADMIN_PASSWORD in .env to choose your own)` : '  (password from ADMIN_PASSWORD)'}\n`);
+}
+
+module.exports = { runSeed, announceAdmin };
 
 if (require.main === module) {
   const r = runSeed();
-  console.log(`Seeded ${r.products} products.\n\n  Admin:    admin@dukaan.pk    / Admin@123\n  Customer: customer@dukaan.pk / Customer@123\n  Coupons:  WELCOME10, FLAT500, EID25\n`);
+  console.log(`Seeded ${r.products} products.`);
+  announceAdmin(r.admin);
 }

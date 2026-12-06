@@ -7,10 +7,11 @@ import { go, qs } from '../app.js';
 export default async function home({ view, title }) {
   title('Online store');
   render(view, html`<div class="container"><div class="hero"><div></div><div></div></div>${skeletonGrid(4)}</div>`);
-  const [{ categories }, featured, newest] = await Promise.all([
+  const [{ categories: all }, featured, newest] = await Promise.all([
     api('/categories'), api('/products?featured=1&limit=8'), api('/products?sort=newest&limit=4'),
   ]);
 
+  const categories = [...all].sort((a, b) => b.product_count - a.product_count || a.name.localeCompare(b.name));
   render(view, html`<div class="container">
     <section class="hero">
       <div>
@@ -20,7 +21,7 @@ export default async function home({ view, title }) {
         <div class="chips" aria-label="Popular categories">${categories.slice(0, 5).map((c) => html`<a class="chip" href="#/shop?category=${c.slug}">${c.icon} ${c.name}</a>`)}</div>
       </div>
       <div class="mosaic" aria-label="Shop by category">
-        ${categories.slice(0, 6).map((c) => html`<a class="tile" href="#/shop?category=${c.slug}"><span class="e" aria-hidden="true">${c.icon}</span><b>${c.name}</b></a>`)}
+        ${categories.slice(0, 6).map((c) => html`<a class="tile" href="#/shop?category=${c.slug}" style="background-image:linear-gradient(180deg,rgba(8,16,28,0) 35%,rgba(8,16,28,.78)),url('${c.image || ''}')"><b>${c.name}</b><span>${c.product_count} products</span></a>`)}
       </div>
     </section>
 
@@ -28,6 +29,11 @@ export default async function home({ view, title }) {
       <div><span class="e">💵</span><div><b>Cash on Delivery</b><span class="muted">Pay when your order arrives, or use card in test mode.</span></div></div>
       <div><span class="e">🚚</span><div><b>Free delivery over ${money(state.config.freeShippingOver)}</b><span class="muted">Otherwise a flat ${money(state.config.shippingFee)} anywhere in Pakistan.</span></div></div>
       <div><span class="e">📦</span><div><b>Track every order</b><span class="muted">See each step from confirmed to delivered.</span></div></div>
+    </section>
+
+    <section class="promo">
+      <div><h2>Your first order, 10% off</h2><p>Enter <b>WELCOME10</b> in your cart. Delivery is free on orders over ${money(state.config.freeShippingOver)}.</p></div>
+      <a class="btn lg" href="#/shop">Start shopping</a>
     </section>
 
     <div class="section-head"><h2>Featured picks</h2><a href="#/shop?featured=1">See all featured</a></div>

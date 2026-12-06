@@ -18,7 +18,7 @@ Customers can register, browse, search, filter, add to cart, check out and track
 
 **Customer**
 - Registration, login, profile editing, password change, saved delivery addresses
-- Product catalogue with images, prices, sale badges and stock status
+- Catalogue of about 490 products in 12 categories (Electronics, Watches, Shoes, Shirts, Jackets, Accessories, Bags, Books, Stationery, Home & Kitchen, Beauty & Care, Sports & Outdoors) with images, prices, sale badges and stock status
 - Search, category filter, price range, in-stock filter, 5 sort options, pagination
 - Cart that works as a guest and merges into your account on sign-in; quantity update, remove, stock limits
 - Coupon codes and a free-delivery progress bar
@@ -57,10 +57,7 @@ npm start
 ```
 Open <http://localhost:3000>. On first start the database is filled with demo data. In VS Code you can also press **F5** (Run Dukaan) or use **Terminal > Run Task**.
 
-| Role | Email | Password |
-|---|---|---|
-| Admin (open `/#/admin`) | admin@dukaan.pk | Admin@123 |
-| Customer | customer@dukaan.pk | Customer@123 |
+Set your own admin login in `.env` (`ADMIN_EMAIL` and `ADMIN_PASSWORD`), then open `/#/admin`. If you leave them out in development, a random admin password is generated and printed once in the terminal. In development a demo customer `customer@dukaan.pk` / `Customer@123` is also created; in production no demo accounts exist.
 
 Coupons: `WELCOME10` (10% off), `FLAT500` (Rs 500 off over Rs 5,000), `EID25` (25% off over Rs 10,000).
 Test card: `4242 4242 4242 4242` with any future expiry and any CVV. `4000 0000 0000 0002` is declined.
@@ -70,6 +67,7 @@ Test card: `4242 4242 4242 4242` with any future expiry and any CVV. `4000 0000 
 | `npm start` | Start the server |
 | `npm run dev` | Start with auto-restart on file changes |
 | `npm run seed` | Reset the database to the demo data |
+| `npm run images` | Create AI product photos (needs internet, see below) |
 | `npm test` | Run the 15 API tests on a temporary database |
 
 ## Project structure
@@ -93,11 +91,21 @@ git push -u origin main
 You can also use the **Source Control** panel in VS Code. Keep committing in small steps with clear messages such as `feat:`, `fix:` and `docs:`.
 
 ## Deployment (optional)
-This is a Node server, so GitHub Pages cannot host it. Use **Render** or **Railway**: build command `npm install`, start command `npm start`, and set `NODE_ENV=production` and a long random `JWT_SECRET`. Attach a persistent disk and point `DB_PATH` at it so data survives restarts.
+This is a Node server, so GitHub Pages cannot host it. Use **Render** or **Railway**: build command `npm install`, start command `npm start`, and set these environment variables: `NODE_ENV=production`, a long random `JWT_SECRET`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. In production the first start loads the product catalogue and creates only your admin account (no demo customers or orders). Attach a persistent disk and point `DB_PATH` at it so data survives restarts.
+
+## Real product photos
+Products start with studio-style illustrations. To replace them with AI-generated photos, stop the server, then run this on a computer with internet:
+```bash
+npm run images                          # every product without a photo (about 490, expect 1 to 3 hours)
+npm run images -- --category=watches    # one category at a time (slug names: electronics, watches, shoes, shirts, jackets, accessories, bags, books, stationery, home-kitchen, beauty-care, sports-outdoors)
+npm run images -- --limit=20            # stop after 20 new photos
+npm run images -- --force               # redo photos that already exist
+```
+You can stop with `Ctrl+C` at any time and run the command again later; finished photos are kept. Photos are saved in `public/img/products/` (about 60 to 100 KB each, roughly 40 MB in total). After they are generated, commit them (`git add -A`, `git commit`, `git push`) so a deployed site shows them too. The script uses the free Pollinations service. If it is busy it retries and keeps the old picture for any failure. `npm run seed` keeps using existing photos. You can also upload your own photo for any product in **Admin > Products**.
 
 ## Notes and limitations
 - Card payment is a **demo gateway**. Nothing is charged and only the last 4 digits are stored. Integrate a real provider (for example Stripe, JazzCash or Easypaisa) before going live.
-- Product images are generated illustrations. Admins can upload real photos from the product form.
+- AI photos can look imperfect (hands, text, small details). Check them and replace any you do not like from the admin panel.
 - Live courier tracking and mobile apps are out of scope, as stated in the proposal.
 
 ## Future work

@@ -20,7 +20,6 @@ export default async function auth({ view, path, query, title }) {
       <button class="btn lg block">${reg ? 'Create account' : 'Sign in'}</button>
     </form>
     <p class="center" style="margin:1.25rem 0 0">${reg ? html`Already have an account? <a href="${link('/login')}">Sign in</a>` : html`New here? <a href="${link('/register')}">Create an account</a>`}</p>
-    ${reg ? '' : html`<p class="muted center" style="font-size:.82rem;margin-top:1rem">Demo logins: customer@dukaan.pk / Customer@123 · admin@dukaan.pk / Admin@123</p>`}
   </div></div>`);
   $('#e', view).focus();
   $('#f', view).addEventListener('submit', async (e) => {

@@ -22,7 +22,8 @@ router.get('/categories', (_req, res) => {
   res.json({
     categories: db
       .prepare(
-        `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.active = 1) AS product_count
+        `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.active = 1) AS product_count,
+          (SELECT p.image FROM products p WHERE p.category_id = c.id AND p.active = 1 ORDER BY p.featured DESC, p.id LIMIT 1) AS image
          FROM categories c ORDER BY c.name`
       )
       .all(),

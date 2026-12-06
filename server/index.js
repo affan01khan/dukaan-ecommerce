@@ -4,8 +4,9 @@ const { createApp } = require('./app');
 
 // First run convenience: if the database is empty, fill it with demo data
 if (!db.prepare('SELECT 1 FROM users LIMIT 1').get()) {
-  console.log('Empty database detected, loading demo data (run "npm run seed" to reset it any time)...');
-  require('./seed').runSeed();
+  console.log('Empty database detected, loading starter data (run "npm run seed" to reset it any time)...');
+  const seed = require('./seed');
+  seed.announceAdmin(seed.runSeed().admin);
 }
 
 createApp().listen(config.port, () => {

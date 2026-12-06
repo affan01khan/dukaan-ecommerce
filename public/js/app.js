@@ -80,12 +80,12 @@ function shell() {
   <main id="view" tabindex="-1"></main>
   <footer class="footer"><div class="container">
     <div class="cols">
-      <div><a class="logo" href="#/">dukaan<i></i></a><p class="muted" style="margin-top:.6rem;max-width:28ch">A full-stack online store built with Node.js, Express and SQLite.</p></div>
+      <div><a class="logo" href="#/">dukaan<i></i></a><p class="muted" style="margin-top:.6rem;max-width:28ch">Quality everyday products, delivered across Pakistan with Cash on Delivery.</p></div>
       <div><h4>Shop</h4><ul><li><a href="#/shop">All products</a></li><li><a href="#/shop?featured=1">Featured</a></li><li><a href="#/shop?sort=price_asc">Lowest price</a></li></ul></div>
       <div><h4>Account</h4><ul><li><a href="#/account">My profile</a></li><li><a href="#/orders">Track orders</a></li><li><a href="#/wishlist">Wishlist</a></li></ul></div>
       <div><h4>Help</h4><ul><li>Cash on Delivery</li><li>Free delivery over Rs ${state.config.freeShippingOver.toLocaleString('en-PK')}</li><li>Cancel before shipping</li></ul></div>
     </div>
-    <div class="fine">© ${new Date().getFullYear()} Dukaan. Project by Affan Ahmed, Lahore Garrison University.</div>
+    <div class="fine">© ${new Date().getFullYear()} Dukaan. All rights reserved.</div>
   </div></footer>`;
   $('#search-form').addEventListener('submit', (e) => {
     e.preventDefault();

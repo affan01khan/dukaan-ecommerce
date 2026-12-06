@@ -3,6 +3,8 @@ const os = require('os');
 const path = require('path');
 const fs = require('fs');
 process.env.NODE_ENV = 'test';
+process.env.ADMIN_EMAIL = 'admin@test.local';
+process.env.ADMIN_PASSWORD = 'Test-Admin-123';
 process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dukaan-')), 'test.db');
 
 const test = require('node:test');
@@ -30,6 +32,7 @@ function client() {
     return { status: res.status, data };
   };
 }
+const byName = async (c, name) => (await c('GET', '/api/products?limit=48&q=' + encodeURIComponent(name))).data.products.find((p) => p.name === name);
 const ADDR = { full_name: 'Test User', phone: '0300-1234567', line1: 'House 1, Street 2, DHA', city: 'Lahore', province: 'Punjab', postal_code: '54000' };
 const login = async (email, password) => { const c = client(); const r = await c('POST', '/api/auth/login', { email, password }); assert.equal(r.status, 200); return c; };
 
@@ -55,8 +58,8 @@ test('security: state-changing requests need the custom header', async () => {
 test('catalog: list, search, filter, sort, paginate, detail', async () => {
   const c = client();
   const all = (await c('GET', '/api/products?limit=48')).data;
-  assert.equal(all.total, 25);
-  assert.equal((await c('GET', '/api/products?q=kettle')).data.total, 1);
+  assert.ok(all.total >= 450 && all.products.length === 48, 'large catalogue');
+  assert.ok((await c('GET', '/api/products?q=kettle')).data.total >= 1);
   assert.ok((await c('GET', '/api/products?q=100%25')).data.total === 0, 'LIKE wildcards are escaped');
   const cat = (await c('GET', '/api/products?category=electronics')).data;
   assert.ok(cat.total >= 5 && cat.products.every((p) => p.category_slug === 'electronics'));
@@ -64,23 +67,25 @@ test('catalog: list, search, filter, sort, paginate, detail', async () => {
   assert.deepEqual(asc, [...asc].sort((a, b) => a - b));
   assert.ok((await c('GET', '/api/products?min=5000&max=8000')).data.products.every((p) => p.price >= 5000 && p.price <= 8000));
   const p2 = (await c('GET', '/api/products?limit=10&page=3')).data;
-  assert.equal(p2.products.length, 5); assert.equal(p2.pages, 3);
+  assert.equal(p2.products.length, 10); assert.equal(p2.pages, Math.ceil(p2.total / 10));
   const d = (await c('GET', '/api/products/non-stick-karahi-32-cm')).data;
   assert.equal(d.product.name, 'Non-stick Karahi 32 cm'); assert.ok(d.related.length > 0);
   assert.equal((await c('GET', '/api/products/does-not-exist')).status, 404);
-  assert.equal((await c('GET', '/api/categories')).data.categories.length, 6);
+  const cats = (await c('GET', '/api/categories')).data.categories;
+  assert.equal(cats.length, 12);
+  for (const n of ['Electronics', 'Accessories', 'Watches', 'Shoes', 'Books', 'Shirts', 'Jackets']) assert.ok(cats.find((x) => x.name === n).product_count >= 50, n + ' has 50+ products');
 });
 
 test('cart: guests are prompted, users add/update/remove with stock limits', async () => {
   assert.equal((await client()('GET', '/api/cart')).status, 401);
   const c = await login('customer@dukaan.pk', 'Customer@123');
-  const lamp = (await c('GET', '/api/products?q=lamp')).data.products[0]; // stock 4
+  const lamp = await byName(c, 'Table Lamp with Wooden Base'); // stock 4
   assert.equal((await c('POST', '/api/cart', { product_id: lamp.id, qty: 2 })).status, 201);
   const over = await c('POST', '/api/cart', { product_id: lamp.id, qty: 3 });
   assert.equal(over.status, 409); assert.match(over.data.error, /Only 4/);
   assert.equal((await c('PUT', `/api/cart/${lamp.id}`, { qty: 4 })).data.count, 4);
   assert.equal((await c('PUT', `/api/cart/${lamp.id}`, { qty: 9 })).status, 409);
-  const oos = (await c('GET', '/api/products?q=insulated')).data.products[0];
+  const oos = await byName(c, 'Insulated Steel Bottle 1 L');
   assert.equal((await c('POST', '/api/cart', { product_id: oos.id, qty: 1 })).status, 409);
   assert.equal((await c('DELETE', `/api/cart/${lamp.id}`)).data.count, 0);
   // guest preview + merge
@@ -101,7 +106,7 @@ test('coupons: percent, fixed minimum, invalid', async () => {
 
 test('checkout (COD): totals, stock decrement, cart cleared, cancel restores stock', async () => {
   const c = await login('customer@dukaan.pk', 'Customer@123');
-  const prod = (await c('GET', '/api/products?q=power bank')).data.products[0]; // 3499
+  const prod = await byName(c, '20,000 mAh Power Bank'); // 3499
   const before = prod.stock;
   await c('POST', '/api/cart', { product_id: prod.id, qty: 2 });
   assert.equal((await c('POST', '/api/orders', { payment_method: 'cod' })).status, 422, 'address required');
@@ -121,7 +126,7 @@ test('checkout (COD): totals, stock decrement, cart cleared, cancel restores sto
 
 test('checkout (card test mode): validation, decline, success stores only last 4', async () => {
   const c = await login('customer@dukaan.pk', 'Customer@123');
-  const prod = (await c('GET', '/api/products?q=notebook')).data.products[0];
+  const prod = await byName(c, 'Hardcover Dotted Notebook');
   await c('POST', '/api/cart', { product_id: prod.id, qty: 1 });
   const base = { payment_method: 'card', address: ADDR };
   assert.equal((await c('POST', '/api/orders', { ...base, card: { number: '1234567812345678', expiry: '12/30', cvv: '123', name: 'T U' } })).status, 422);
@@ -143,7 +148,7 @@ test('orders are private to their owner', async () => {
 
 test('reviews: create, update (one per user), verified flag, delete', async () => {
   const c = await login('hira@example.com', 'Customer@123');
-  const p = (await c('GET', '/api/products?q=yoga')).data.products[0];
+  const p = await byName(c, 'Non-slip Yoga Mat 6 mm');
   assert.equal((await c('POST', `/api/products/${p.id}/reviews`, { rating: 9 })).status, 422);
   assert.equal((await c('POST', `/api/products/${p.id}/reviews`, { rating: 5, title: 'Great', body: 'Love it' })).status, 201);
   await c('POST', `/api/products/${p.id}/reviews`, { rating: 4, title: 'Edited', body: 'ok' });
@@ -170,13 +175,13 @@ test('wishlist and addresses', async () => {
 test('admin: customers are blocked, admins can use the dashboard', async () => {
   assert.equal((await (await login('customer@dukaan.pk', 'Customer@123'))('GET', '/api/admin/stats')).status, 403);
   assert.equal((await client()('GET', '/api/admin/stats')).status, 401);
-  const a = await login('admin@dukaan.pk', 'Admin@123');
+  const a = await login('admin@test.local', 'Test-Admin-123');
   const s = (await a('GET', '/api/admin/stats')).data;
   assert.ok(s.revenue > 0 && s.series.length === 14 && s.low_stock.length > 0 && s.top_products.length > 0);
 });
 
 test('admin: category + product CRUD, archive instead of delete when sold', async () => {
-  const a = await login('admin@dukaan.pk', 'Admin@123');
+  const a = await login('admin@test.local', 'Test-Admin-123');
   const cat = (await a('POST', '/api/admin/categories', { name: 'Toys & Games', icon: '🧸' })).data.category;
   assert.equal(cat.slug, 'toys-games');
   assert.equal((await a('POST', '/api/admin/categories', { name: 'toys & games' })).status, 409);
@@ -197,10 +202,10 @@ test('admin: category + product CRUD, archive instead of delete when sold', asyn
 
 test('admin: order status flow is enforced and COD becomes paid on delivery', async () => {
   const c = await login('customer@dukaan.pk', 'Customer@123');
-  const p = (await c('GET', '/api/products?q=sunscreen')).data.products[0];
+  const p = await byName(c, 'SPF 50 Sunscreen Gel');
   await c('POST', '/api/cart', { product_id: p.id, qty: 1 });
   const o = (await c('POST', '/api/orders', { payment_method: 'cod', address: ADDR })).data.order;
-  const a = await login('admin@dukaan.pk', 'Admin@123');
+  const a = await login('admin@test.local', 'Test-Admin-123');
   assert.equal((await a('PUT', `/api/admin/orders/${o.id}/status`, { status: 'delivered' })).status, 409);
   for (const s of ['confirmed', 'processing', 'shipped']) assert.equal((await a('PUT', `/api/admin/orders/${o.id}/status`, { status: s })).status, 200);
   assert.equal((await c('POST', `/api/orders/${o.id}/cancel`)).status, 409, 'customer cannot cancel once shipped');
@@ -210,7 +215,7 @@ test('admin: order status flow is enforced and COD becomes paid on delivery', as
 });
 
 test('admin: users, coupons, reviews, csv report', async () => {
-  const a = await login('admin@dukaan.pk', 'Admin@123');
+  const a = await login('admin@test.local', 'Test-Admin-123');
   const users = (await a('GET', '/api/admin/users?q=bilal')).data;
   assert.equal(users.total, 1);
   assert.equal((await a('PUT', `/api/admin/users/${users.items[0].id}`, { active: false })).status, 200);
