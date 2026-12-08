@@ -31,3 +31,10 @@ export const qtyStepper = (id, qty, max) => html`<div class="qty" data-qty="${id
   <button type="button" data-step="-1" aria-label="Decrease quantity">−</button>
   <input type="number" min="1" max="${max}" value="${qty}" aria-label="Quantity">
   <button type="button" data-step="1" aria-label="Increase quantity">+</button></div>`;
+
+/* Recently viewed products are remembered in this browser only. */
+const RV = 'dukaan_recent';
+export const recentIds = () => { try { return JSON.parse(localStorage.getItem(RV)) || []; } catch { return []; } };
+export function rememberViewed(id) {
+  try { localStorage.setItem(RV, JSON.stringify([id, ...recentIds().filter((x) => x !== id)].slice(0, 8))); } catch { /* storage unavailable */ }
+}

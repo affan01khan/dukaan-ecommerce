@@ -1,12 +1,13 @@
 import { api } from '../api.js';
 import { html, raw, render, $, $$, money, fmtDate, stars, img, toast, formData, setBusy, confirmDialog } from '../ui.js';
-import { productCard } from '../components.js';
+import { productCard, rememberViewed } from '../components.js';
 import { state, addToCart } from '../store.js';
 import { go, qs } from '../app.js';
 
 export default async function product({ view, params, title }) {
   const { product: p, related, breakdown } = await api(`/products/${params[0]}`);
   title(p.name);
+  rememberViewed(p.id);
   const off = p.compare_price > p.price ? Math.round((1 - p.price / p.compare_price) * 100) : 0;
   const stock = p.stock < 1 ? ['out', 'Out of stock'] : p.stock <= state.config.lowStock ? ['low', `Only ${p.stock} left`] : ['ok', 'In stock'];
   const wished = state.wishlist.has(p.id);
@@ -27,9 +28,12 @@ export default async function product({ view, params, title }) {
           <div class="qty" id="qty"><button type="button" data-step="-1" aria-label="Decrease quantity">−</button><input type="number" id="qty-input" min="1" max="${p.stock}" value="1" aria-label="Quantity"><button type="button" data-step="1" aria-label="Increase quantity">+</button></div>
           <button class="btn lg" id="add">Add to cart</button>
           <button class="btn lg secondary" id="buy">Buy now</button>
-          <button class="btn lg secondary" data-wish="${p.id}" aria-pressed="${wished}" style="width:3.2rem;padding:0" aria-label="Toggle wishlist">${wished ? '♥' : '♡'}</button>
-        </div>` : html`<div class="row" style="margin:1.5rem 0"><button class="btn lg" disabled>Sold out</button><button class="btn lg secondary" data-wish="${p.id}" aria-pressed="${wished}" style="width:3.2rem;padding:0">${wished ? '♥' : '♡'}</button></div>`}
-        <ul class="muted" style="padding-left:1.1rem"><li>Cash on Delivery or card (test mode)</li><li>Free delivery over ${money(state.config.freeShippingOver)}</li><li>Cancel any time before it ships</li></ul>
+          <button class="btn lg secondary" data-wish="${p.id}" aria-pressed="${wished}" style="width:3.4rem;padding:.85rem 0" aria-label="Toggle wishlist">${wished ? '♥' : '♡'}</button>
+        </div>` : html`<div class="row" style="margin:1.5rem 0"><button class="btn lg" disabled>Sold out</button><button class="btn lg secondary" data-wish="${p.id}" aria-pressed="${wished}" style="width:3.4rem;padding:.85rem 0">${wished ? '♥' : '♡'}</button></div>`}
+        <div class="perks"><div><b>Delivery</b><span>3 to 5 working days. Free over ${money(state.config.freeShippingOver)}, otherwise ${money(state.config.shippingFee)}.</span></div>
+          <div><b>Payment</b><span>Cash on Delivery${state.config.online_payment ? ' or pay online' : ''}.</span></div>
+          <div><b>Cancel</b><span>Any time before it ships.</span></div></div>
+        <div class="row" style="margin-top:1rem"><span class="muted">Share</span><a class="btn sm secondary" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(p.name + ' ' + location.href)}">WhatsApp</a><button class="btn sm secondary" id="copy-link">Copy link</button></div>
       </div>
     </div>
 
@@ -55,6 +59,7 @@ export default async function product({ view, params, title }) {
     $('#add', view).addEventListener('click', async (e) => { setBusy(e.target, true); try { await addToCart(p.id, clamp()); toast('Added to your cart'); } catch (err) { toast(err.message, 'err'); } setBusy(e.target, false); });
     $('#buy', view).addEventListener('click', async (e) => { setBusy(e.target, true); try { await addToCart(p.id, clamp()); go('/checkout'); } catch (err) { toast(err.message, 'err'); setBusy(e.target, false); } });
   }
+  $('#copy-link', view)?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(location.href); toast('Link copied'); } catch { toast('Copy the address from your browser bar', 'warn'); } });
   $('#to-reviews', view)?.addEventListener('click', (e) => { e.preventDefault(); $('#reviews', view).scrollIntoView({ behavior: 'smooth' }); });
 
   /* reviews */

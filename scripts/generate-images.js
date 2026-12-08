@@ -53,14 +53,15 @@ async function download(prompt, seed) {
 }
 
 (async () => {
+  await db.ready;
   fs.mkdirSync(DIR, { recursive: true });
-  const all = db.prepare(`SELECT p.id, p.name, p.slug, p.description, c.slug AS category_slug FROM products p JOIN categories c ON c.id = p.category_id ORDER BY p.id`).all();
+  const all = await db.prepare(`SELECT p.id, p.name, p.slug, p.description, c.slug AS category_slug FROM products p JOIN categories c ON c.id = p.category_id ORDER BY p.id`).all();
   const wanted = all.filter((p) => (!onlyCategory || p.category_slug === onlyCategory) && (!only || p.name.toLowerCase().includes(only)));
   const setImage = db.prepare('UPDATE products SET image = ? WHERE id = ?');
   const queue = [];
   for (const p of wanted) {
     const file = path.join(DIR, `${p.slug}.jpg`);
-    if (fs.existsSync(file) && !force) setImage.run(`/img/products/${p.slug}.jpg`, p.id); // already have it: just make sure it is linked
+    if (fs.existsSync(file) && !force) await setImage.run(`/img/products/${p.slug}.jpg`, p.id); // already have it: just make sure it is linked
     else queue.push(p);
   }
   const todo = queue.slice(0, limit === Infinity ? queue.length : limit);
@@ -73,7 +74,7 @@ async function download(prompt, seed) {
       const buf = await download(promptFor(p), 1000 + p.id);
       if (!buf) { failed++; console.log(`x  ${p.name} (skipped, kept the old picture)`); continue; }
       fs.writeFileSync(path.join(DIR, `${p.slug}.jpg`), buf);
-      setImage.run(`/img/products/${p.slug}.jpg`, p.id);
+      await setImage.run(`/img/products/${p.slug}.jpg`, p.id);
       done++;
       console.log(`ok [${done + failed}/${todo.length}] ${p.name}`);
       await sleep(1500);

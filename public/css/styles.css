@@ -191,3 +191,14 @@ td.num { white-space: nowrap; }
 .footer .logo, .footer h4 { color: var(--paper); } .footer a { color: color-mix(in srgb, var(--paper) 82%, transparent); } .footer .muted, .footer .fine { color: color-mix(in srgb, var(--paper) 55%, transparent); } .footer .fine { border-color: color-mix(in srgb, var(--paper) 18%, transparent); }
 :root[data-theme='dark'] .footer { background: #070d17; }
 html, body { overflow-x: clip; }
+
+/* ---------- v2: info pages, checkout progress, newsletter, perks ---------- */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.progress { display: flex; gap: .5rem; list-style: none; padding: 0; margin: 0 0 1.25rem; font-size: .88rem; font-weight: 600; color: var(--muted); flex-wrap: wrap; }
+.progress li { padding: .3rem .8rem; border-radius: 99px; border: 1.5px solid var(--line); background: var(--surface); }
+.progress li.done { color: var(--ok); border-color: var(--ok); } .progress li.now { color: var(--on-brand); background: var(--brand); border-color: var(--brand); }
+.info { max-width: 880px; } .prose h2 { font-size: 1.25rem; margin-top: 1.5rem; } .prose h2:first-child { margin-top: 0; } .prose ul { padding-left: 1.2rem; } .prose li { margin-bottom: .4rem; }
+.faq { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .9rem 1.1rem; } .faq summary { font-weight: 600; cursor: pointer; } .faq p { margin: .6rem 0 0; color: var(--muted); }
+.news { display: flex; gap: .4rem; margin-top: 1rem; max-width: 340px; } .news input { padding: .5rem .8rem; border-radius: 8px; background: color-mix(in srgb, var(--paper) 10%, transparent); color: var(--paper); border-color: color-mix(in srgb, var(--paper) 30%, transparent); }
+.news-msg { min-height: 1.2em; font-size: .85rem; margin: .4rem 0 0; }
+.perks { display: grid; gap: .6rem; margin-top: 1.25rem; } .perks > div { display: flex; gap: .75rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: .92rem; } .perks b { min-width: 5.5rem; } .perks span { color: var(--muted); }

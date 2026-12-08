@@ -1,16 +1,32 @@
+/* Database layer.
+   - Locally it uses a SQLite file (data/dukaan.db): no setup needed.
+   - Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to use a hosted Turso database instead (needed on Vercel).
+   The API mirrors better-sqlite3 (prepare().get/all/run) but EVERY call returns a Promise, so use await. */
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
+const { AsyncLocalStorage } = require('async_hooks');
 require('./config'); // loads .env first
-const Database = require('better-sqlite3');
 
-const dbPath = process.env.DB_PATH || path.join(__dirname, '..', 'data', 'dukaan.db');
-if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+const remoteUrl = process.env.TURSO_DATABASE_URL || '';
+let client;
+if (remoteUrl) {
+  // the "web" client is pure JavaScript, so it runs on Vercel without native add-ons
+  const { createClient } = require('@libsql/client/web');
+  client = createClient({ url: remoteUrl.replace(/^libsql:/, 'https:'), authToken: process.env.TURSO_AUTH_TOKEN });
+} else {
+  const { createClient } = require('@libsql/client');
+  const file = process.env.DB_PATH || path.join(__dirname, '..', 'data', 'dukaan.db');
+  let url = 'file::memory:';
+  if (file !== ':memory:') {
+    const abs = path.resolve(file);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    url = pathToFileURL(abs).href;
+  }
+  client = createClient({ url });
+}
 
-const db = new Database(dbPath);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
-
-db.exec(`
+const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
@@ -131,6 +147,69 @@ CREATE TABLE IF NOT EXISTS reviews (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (product_id, user_id)
 );
-`);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  subject TEXT DEFAULT '',
+  body TEXT NOT NULL,
+  is_read INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS subscribers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS uploads (
+  name TEXT PRIMARY KEY,
+  mime TEXT NOT NULL,
+  data BLOB NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+`;
+
+const als = new AsyncLocalStorage(); // code inside db.transaction() automatically uses the open transaction
+const current = () => als.getStore() || client;
+const clean = (args) => args.map((a) => (a === undefined ? null : typeof a === 'boolean' ? (a ? 1 : 0) : a));
+const plain = (rs) => rs.rows.map((r) => Object.fromEntries(rs.columns.map((c, i) => [c, r[i]])));
+const exec = (sql, args) => current().execute({ sql, args: clean(args) });
+
+const db = {
+  isRemote: !!remoteUrl,
+  prepare: (sql) => ({
+    get: async (...a) => plain(await exec(sql, a))[0],
+    all: async (...a) => plain(await exec(sql, a)),
+    run: async (...a) => {
+      const r = await exec(sql, a);
+      return { changes: r.rowsAffected, lastInsertRowid: r.lastInsertRowid == null ? undefined : Number(r.lastInsertRowid) };
+    },
+  }),
+  /** Runs many [sql, ...args] statements atomically in one round trip (used by the seed). */
+  batch: (statements) => client.batch(statements.map(([sql, ...args]) => ({ sql, args: clean(args) })), 'write'),
+  /** db.transaction(async () => {...}) returns a function; calling it runs the body in one transaction. */
+  transaction: (fn) => async (...args) => {
+    const tx = await client.transaction('write');
+    try {
+      const out = await als.run(tx, () => fn(...args));
+      await tx.commit();
+      return out;
+    } catch (e) {
+      try { await tx.rollback(); } catch (_) { /* already closed */ }
+      throw e;
+    } finally {
+      tx.close();
+    }
+  },
+};
+
+/** Creates the tables on first use. Awaited before the first request is served. */
+db.ready = (async () => {
+  const have = await client.execute("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'uploads'");
+  if (!have.rows.length) await client.executeMultiple(SCHEMA);
+  if (!remoteUrl) { try { await client.execute('PRAGMA foreign_keys = ON'); } catch (_) { /* optional */ } }
+})();
+db.ready.catch(() => {}); // the error is rethrown wherever db.ready is awaited
 
 module.exports = db;

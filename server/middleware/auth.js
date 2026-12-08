@@ -16,13 +16,13 @@ function issueToken(res, user) {
 }
 
 /** Reads the session cookie and attaches req.user (or null). */
-function attachUser(req, _res, next) {
+async function attachUser(req, _res, next) {
   req.user = null;
   const token = req.cookies && req.cookies.token;
   if (token) {
     try {
       const { uid } = jwt.verify(token, config.jwtSecret);
-      const u = db.prepare('SELECT * FROM users WHERE id = ? AND active = 1').get(uid);
+      const u = (await db.prepare('SELECT * FROM users WHERE id = ? AND active = 1').get(uid));
       if (u) req.user = u;
     } catch (_) {
       /* invalid or expired token: treat as signed out */

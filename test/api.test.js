@@ -9,11 +9,13 @@ process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dukaan-')
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-require('../server/seed').runSeed();
 const { createApp } = require('../server/app');
 
 let server, base;
-test.before(() => new Promise((r) => { server = createApp().listen(0, () => { base = `http://localhost:${server.address().port}`; r(); }); }));
+test.before(async () => {
+  await require('../server/seed').runSeed();
+  await new Promise((r) => { server = createApp().listen(0, () => { base = `http://localhost:${server.address().port}`; r(); }); });
+});
 test.after(() => server.close());
 
 /** tiny HTTP client that keeps a cookie jar per "browser" */
@@ -22,8 +24,8 @@ function client() {
   return async (method, url, body) => {
     const res = await fetch(base + url, {
       method,
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'dukaan', cookie },
-      body: body ? JSON.stringify(body) : undefined,
+      headers: { ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'X-Requested-With': 'dukaan', cookie },
+      body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
     });
     const set = res.headers.getSetCookie?.() || [];
     if (set.length) cookie = set.map((c) => c.split(';')[0]).join('; ');
@@ -124,18 +126,72 @@ test('checkout (COD): totals, stock decrement, cart cleared, cancel restores sto
   assert.equal((await c('POST', `/api/orders/${o.id}/cancel`)).status, 409);
 });
 
-test('checkout (card test mode): validation, decline, success stores only last 4', async () => {
+test('online payment: hosted checkout, demo gateway page, signed webhook, retry, cancel', async () => {
   const c = await login('customer@dukaan.pk', 'Customer@123');
+  const cfg = (await c('GET', '/api/config')).data;
+  assert.ok(cfg.online_payment, 'online payment is advertised when enabled');
   const prod = await byName(c, 'Hardcover Dotted Notebook');
   await c('POST', '/api/cart', { product_id: prod.id, qty: 1 });
-  const base = { payment_method: 'card', address: ADDR };
-  assert.equal((await c('POST', '/api/orders', { ...base, card: { number: '1234567812345678', expiry: '12/30', cvv: '123', name: 'T U' } })).status, 422);
-  assert.equal((await c('POST', '/api/orders', { ...base, card: { number: '4242424242424242', expiry: '01/20', cvv: '123', name: 'T U' } })).status, 422);
-  assert.equal((await c('POST', '/api/orders', { ...base, card: { number: '4000000000000002', expiry: '12/40', cvv: '123', name: 'T U' } })).status, 402);
-  const ok = await c('POST', '/api/orders', { ...base, card: { number: '4242 4242 4242 4242', expiry: '12/40', cvv: '123', name: 'T U' } });
-  assert.equal(ok.status, 201);
-  assert.equal(ok.data.order.payment_status, 'paid'); assert.equal(ok.data.order.payment_ref, 'TEST-****4242');
-  assert.equal(ok.data.order.shipping, 250);
+  const placed = await c('POST', '/api/orders', { payment_method: 'card', address: ADDR });
+  assert.equal(placed.status, 201);
+  const o = placed.data.order;
+  assert.equal(o.payment_status, 'unpaid'); assert.equal(o.status, 'pending');
+  assert.match(placed.data.payment_url, new RegExp('/pay/mock/' + o.order_no + '$'));
+  // the hosted gateway page renders
+  const page = await fetch(placed.data.payment_url.replace(/^https?:\/\/[^/]+/, base));
+  assert.equal(page.status, 200); assert.match(await page.text(), /Demo payment gateway/);
+  // a forged webhook is rejected, a correctly signed one marks the order paid (and a repeat is harmless)
+  const body = JSON.stringify({ order_no: o.order_no, status: 'paid', reference: 'REF-123' });
+  const hook = (sig) => fetch(base + '/api/payments/webhook/mock', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-signature': sig }, body });
+  assert.equal((await hook('bad')).status, 401);
+  const sig = require('crypto').createHmac('sha256', require('../server/config').paymentWebhookSecret).update(body).digest('hex');
+  assert.equal((await hook(sig)).status, 200);
+  assert.equal((await hook(sig)).status, 200);
+  const paid = (await c('GET', `/api/orders/${o.id}`)).data.order;
+  assert.equal(paid.payment_status, 'paid'); assert.equal(paid.payment_ref, 'REF-123');
+  assert.equal(paid.events.filter((e) => /Payment received/.test(e.note)).length, 1, 'idempotent');
+  assert.equal((await c('POST', `/api/orders/${o.id}/pay`)).status, 409, 'already paid');
+  // failing then retrying through the demo page's form
+  await c('POST', '/api/cart', { product_id: prod.id, qty: 1 });
+  const o2 = (await c('POST', '/api/orders', { payment_method: 'card', address: ADDR })).data.order;
+  const form = (result) => fetch(base + `/pay/mock/${o2.order_no}`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'result=' + result });
+  assert.match((await form('failed')).headers.get('location'), /paid=0$/);
+  assert.equal((await c('GET', `/api/orders/${o2.id}`)).data.order.payment_status, 'unpaid');
+  assert.equal((await c('POST', `/api/orders/${o2.id}/pay`)).status, 200, 'can retry');
+  assert.match((await form('paid')).headers.get('location'), /paid=1$/);
+  assert.equal((await c('GET', `/api/orders/${o2.id}`)).data.order.payment_status, 'paid');
+  // cancelling a paid online order refunds it
+  const cancelled = (await c('POST', `/api/orders/${o2.id}/cancel`)).data.order;
+  assert.equal(cancelled.payment_status, 'refunded');
+  // COD orders never get a payment url
+  await c('POST', '/api/cart', { product_id: prod.id, qty: 1 });
+  assert.equal((await c('POST', '/api/orders', { payment_method: 'cod', address: ADDR })).data.payment_url, undefined);
+});
+
+test('contact form, newsletter, deals filter, sitemap and admin inbox', async () => {
+  const c = client();
+  assert.equal((await c('POST', '/api/contact', { name: 'A', email: 'bad', body: 'short' })).status, 422);
+  assert.equal((await c('POST', '/api/contact', { name: 'Visitor', email: 'v@test.pk', subject: 'Question', body: 'Do you deliver to Quetta?' })).status, 201);
+  assert.equal((await c('POST', '/api/newsletter', { email: 'fan@test.pk' })).status, 201);
+  assert.equal((await c('POST', '/api/newsletter', { email: 'FAN@test.pk' })).status, 201, 'duplicates are fine');
+  const deals = (await c('GET', '/api/products?deals=1&sort=discount&limit=48')).data.products;
+  assert.ok(deals.length > 20 && deals.every((p) => p.compare_price > p.price));
+  const pct = (p) => (p.compare_price - p.price) / p.compare_price;
+  assert.ok(pct(deals[0]) >= pct(deals[deals.length - 1]), 'biggest discount first');
+  const ids = (await c('GET', '/api/products?ids=3,1,2')).data.products.map((p) => p.id).sort();
+  assert.deepEqual(ids, [1, 2, 3]);
+  assert.match((await (await fetch(base + '/sitemap.xml')).text()), /<urlset/);
+  assert.match((await (await fetch(base + '/robots.txt')).text()), /Sitemap:/);
+  assert.equal((await client()('GET', '/api/admin/messages')).status, 401);
+  const a = await login('admin@test.local', 'Test-Admin-123');
+  const msgs = (await a('GET', '/api/admin/messages')).data;
+  assert.equal(msgs.items[0].subject, 'Question'); assert.equal(msgs.unread, 1);
+  await a('PUT', `/api/admin/messages/${msgs.items[0].id}/read`, {});
+  assert.equal((await a('GET', '/api/admin/messages')).data.unread, 0);
+  assert.equal((await a('GET', '/api/admin/subscribers')).data.total, 1);
+  assert.match((await a('GET', '/api/admin/subscribers.csv')).data, /fan@test.pk/);
+  await a('DELETE', `/api/admin/messages/${msgs.items[0].id}`);
+  assert.equal((await a('GET', '/api/admin/messages')).data.total, 0);
 });
 
 test('orders are private to their owner', async () => {
@@ -231,6 +287,20 @@ test('admin: users, coupons, reviews, csv report', async () => {
   assert.ok(rv.total > 0); assert.equal((await a('DELETE', `/api/admin/reviews/${rv.items[0].id}`)).status, 200);
   const csv = await a('GET', '/api/admin/reports/sales.csv');
   assert.equal(csv.status, 200); assert.match(csv.data, /^Order,Date,Customer/);
+});
+
+test('admin image upload is stored in the database and served back', async () => {
+  const a = await login('admin@test.local', 'Test-Admin-123');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const fd = new FormData(); fd.append('image', new Blob([png], { type: 'image/png' }), 'photo.png');
+  const up = await a('POST', '/api/admin/upload', fd);
+  assert.equal(up.status, 201); assert.match(up.data.path, /^\/uploads\/[0-9a-f]+\.png$/);
+  const img = await fetch(base + up.data.path);
+  assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await img.arrayBuffer()), png);
+  const bad = new FormData(); bad.append('image', new Blob(['<svg/>'], { type: 'image/svg+xml' }), 'x.svg');
+  assert.equal((await a('POST', '/api/admin/upload', bad)).status, 422, 'svg is refused');
+  assert.equal((await fetch(base + '/uploads/nope.png')).status, 404);
 });
 
 test('static frontend is served', async () => {

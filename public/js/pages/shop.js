@@ -3,11 +3,11 @@ import { html, raw, render, $, $$, debounce, emptyState, pager } from '../ui.js'
 import { productGrid, skeletonGrid } from '../components.js';
 import { go, qs } from '../app.js';
 
-const SORTS = [['newest', 'Newest'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low'], ['rating', 'Top rated'], ['name', 'Name A to Z']];
+const SORTS = [['newest', 'Newest'], ['discount', 'Biggest discount'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low'], ['rating', 'Top rated'], ['name', 'Name A to Z']];
 
 export default async function shop({ view, query, title }) {
   title('Shop');
-  const q = { q: query.q || '', category: query.category || '', min: query.min || '', max: query.max || '', sort: query.sort || 'newest', in_stock: query.in_stock || '', featured: query.featured || '', page: query.page || '1' };
+  const q = { q: query.q || '', category: query.category || '', min: query.min || '', max: query.max || '', sort: query.sort || 'newest', in_stock: query.in_stock || '', featured: query.featured || '', deals: query.deals || '', page: query.page || '1' };
   const nav = (patch) => go('/shop' + qs({ ...q, page: '1', ...patch }));
 
   const { categories } = await api('/categories');
@@ -31,6 +31,7 @@ export default async function shop({ view, query, title }) {
           <input type="search" id="q" placeholder="Search in results" value="${q.q}" aria-label="Search" style="max-width:300px">
           <label class="row" style="margin:0">Sort by <select id="sort">${SORTS.map(([v, l]) => html`<option value="${v}" ${q.sort === v ? 'selected' : ''}>${l}</option>`)}</select></label>
         </div>
+        <div id="chips" class="chips" style="margin-bottom:1rem"></div>
         <div id="results">${skeletonGrid(6)}</div>
       </section>
     </div>
@@ -46,8 +47,11 @@ export default async function shop({ view, query, title }) {
 
   const data = await api('/products' + qs({ ...q, limit: 12 }));
   const cat = categories.find((c) => c.slug === q.category);
-  $('#heading', view).textContent = q.q ? `Results for “${q.q}”` : cat ? cat.name : q.featured ? 'Featured products' : 'All products';
-  $('#count', view).textContent = `${data.total} product${data.total === 1 ? '' : 's'}`;
+  const chips = [[q.q && `Search: ${q.q}`, { q: '' }], [cat && cat.name, { category: '' }], [q.min && `From Rs ${q.min}`, { min: '' }], [q.max && `Up to Rs ${q.max}`, { max: '' }], [q.in_stock && 'In stock', { in_stock: '' }], [q.featured && 'Featured', { featured: '' }], [q.deals && 'On sale', { deals: '' }]].filter(([t]) => t);
+  render($('#chips', view), html`${chips.map(([t, patch], i) => html`<button class="chip on" data-chip="${i}" aria-label="Remove filter ${t}">${t} ✕</button>`)}`);
+  $$('[data-chip]', view).forEach((b) => b.addEventListener('click', () => nav(chips[Number(b.dataset.chip)][1])));
+  $('#heading', view).textContent = q.q ? `Results for “${q.q}”` : cat ? cat.name : q.deals ? 'Deals' : q.featured ? 'Featured products' : 'All products';
+  $('#count', view).textContent = data.total ? `Showing ${(data.page - 1) * data.limit + 1} to ${Math.min(data.page * data.limit, data.total)} of ${data.total} product${data.total === 1 ? '' : 's'}` : '0 products';
   render($('#results', view), data.products.length
     ? html`${productGrid(data.products)}${pager(data.page, data.pages)}`
     : emptyState('🔍', 'No products found', 'Try a different search or clear some filters.', '<a class="btn" href="#/shop">Show all products</a>'));

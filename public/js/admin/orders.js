@@ -18,7 +18,7 @@ export default async function orders({ view, query, title }) {
       <select id="st" aria-label="Status"><option value="">All statuses</option>${STATUSES.map((s) => html`<option value="${s}" ${f.status === s ? 'selected' : ''}>${cap(s)}</option>`)}</select><span class="muted">${data.total} orders</span></div>
       ${data.items.length ? html`<div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Payment</th><th>Status</th><th class="num">Total</th><th></th></tr></thead><tbody>
       ${data.items.map((o) => html`<tr><td><b>${o.order_no}</b></td><td>${o.customer}<div class="muted" style="font-size:.8rem">${o.email}</div></td><td>${fmtDate(o.created_at)}</td>
-        <td>${o.payment_method === 'cod' ? 'COD' : 'Card'} ${badge(o.payment_status)}</td><td>${badge(o.status)}</td><td class="num">${money(o.total)}</td><td class="num"><button class="btn sm secondary" data-open="${o.id}">Manage</button></td></tr>`)}</tbody></table></div>${pager(data.page, data.pages)}`
+        <td>${o.payment_method === 'cod' ? 'COD' : 'Online'} ${badge(o.payment_status)}</td><td>${badge(o.status)}</td><td class="num">${money(o.total)}</td><td class="num"><button class="btn sm secondary" data-open="${o.id}">Manage</button></td></tr>`)}</tbody></table></div>${pager(data.page, data.pages)}`
         : emptyState('🧾', 'No orders found', 'Orders will appear here as customers place them.')}`);
     $('#q', main).addEventListener('input', debounce((e) => { f.q = e.target.value; f.page = 1; load(); }, 400));
     $('#st', main).addEventListener('change', (e) => { f.status = e.target.value; f.page = 1; load(); });

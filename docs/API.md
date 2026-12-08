@@ -16,7 +16,11 @@ All routes are under `/api`. Send JSON. Non-GET requests need header `X-Requeste
 | POST | /coupons/validate | - | Check a coupon |
 | GET/POST/DELETE | /me/wishlist(/:productId) | user | Wishlist |
 | GET/POST/PUT/DELETE | /me/addresses(/:id) | user | Address book |
-| POST | /orders | user | Checkout (`payment_method` cod or card) |
+| POST | /contact, /newsletter | - | Contact form and newsletter sign-up |
+| POST | /payments/webhook/:provider | signature | Gateway tells us an order is paid (HMAC-verified) |
+| POST | /orders/:id/pay | user | New payment link for an unpaid online order |
+| GET/PUT/DELETE | /admin/messages, /admin/subscribers(.csv) | admin | Inbox and subscribers |
+| POST | /orders | user | Checkout (`payment_method` cod or card (card = online payment; response includes `payment_url` to redirect to)) |
 | GET | /orders, /orders/:id | user | Own orders |
 | POST | /orders/:id/cancel | user | Cancel while pending or confirmed |
 | GET | /admin/stats | admin | Dashboard numbers |

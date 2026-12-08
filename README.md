@@ -22,9 +22,11 @@ Customers can register, browse, search, filter, add to cart, check out and track
 - Search, category filter, price range, in-stock filter, 5 sort options, pagination
 - Cart that works as a guest and merges into your account on sign-in; quantity update, remove, stock limits
 - Coupon codes and a free-delivery progress bar
-- Checkout with Cash on Delivery or a **test-mode** card payment (the proposal's online payment extension)
+- Checkout with Cash on Delivery or **online payment through a hosted payment page** (demo gateway included; real gateway adapters plug in, see below)
 - Order history, status timeline, cancel before shipping, printable invoice
 - Product reviews and star ratings with a "verified purchase" badge, wishlist
+- Deals page, recently viewed items, active-filter chips, delivery info and share buttons on product pages
+- About, Contact, FAQ, Shipping and returns, Privacy and Terms pages; newsletter sign-up
 - Dark mode, mobile/tablet/desktop layouts, keyboard and screen-reader friendly
 
 **Admin**
@@ -33,6 +35,7 @@ Customers can register, browse, search, filter, add to cart, check out and track
 - Product CRUD with image upload and inline stock editing; category CRUD
 - Order management with an enforced status flow (cancelling restores stock)
 - User management (promote, deactivate), coupon management, review moderation
+- Customer messages inbox and newsletter subscriber list (CSV export)
 - Sales report export (CSV)
 
 ## Tech stack
@@ -41,7 +44,7 @@ Customers can register, browse, search, filter, add to cart, check out and track
 | Editor and VCS | Visual Studio Code, Git and GitHub (CI with GitHub Actions) |
 | Front end | HTML, CSS, JavaScript (ES modules, no build step) |
 | Back end | Node.js and Express |
-| Database | SQLite (`better-sqlite3`), one file, no setup |
+| Database | SQLite through `@libsql/client`: a local file for development, Turso (hosted SQLite) for Vercel |
 | Security | bcrypt, JWT in httpOnly cookies, Helmet CSP, rate limiting, prepared statements |
 
 ## Run it (VS Code)
@@ -60,7 +63,7 @@ Open <http://localhost:3000>. On first start the database is filled with demo da
 Set your own admin login in `.env` (`ADMIN_EMAIL` and `ADMIN_PASSWORD`), then open `/#/admin`. If you leave them out in development, a random admin password is generated and printed once in the terminal. In development a demo customer `customer@dukaan.pk` / `Customer@123` is also created; in production no demo accounts exist.
 
 Coupons: `WELCOME10` (10% off), `FLAT500` (Rs 500 off over Rs 5,000), `EID25` (25% off over Rs 10,000).
-Test card: `4242 4242 4242 4242` with any future expiry and any CVV. `4000 0000 0000 0002` is declined.
+Online payment: at checkout choose **Pay online**. You are sent to the demo gateway page, where you can pay or simulate a failure, and then return to your order. No real money is involved.
 
 | Command | What it does |
 |---|---|
@@ -68,7 +71,8 @@ Test card: `4242 4242 4242 4242` with any future expiry and any CVV. `4000 0000 
 | `npm run dev` | Start with auto-restart on file changes |
 | `npm run seed` | Reset the database to the demo data |
 | `npm run images` | Create AI product photos (needs internet, see below) |
-| `npm test` | Run the 15 API tests on a temporary database |
+| `npm run photos` | Download real stock photos from Pexels (free key, see below) |
+| `npm test` | Run the API tests on a temporary database |
 
 ## Project structure
 ```
@@ -90,22 +94,57 @@ git push -u origin main
 ```
 You can also use the **Source Control** panel in VS Code. Keep committing in small steps with clear messages such as `feat:`, `fix:` and `docs:`.
 
-## Deployment (optional)
-This is a Node server, so GitHub Pages cannot host it. Use **Render** or **Railway**: build command `npm install`, start command `npm start`, and set these environment variables: `NODE_ENV=production`, a long random `JWT_SECRET`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. In production the first start loads the product catalogue and creates only your admin account (no demo customers or orders). Attach a persistent disk and point `DB_PATH` at it so data survives restarts.
+## Deploy to Vercel with a free Turso database
+Vercel cannot keep a database file, so the hosted version stores data in **Turso** (hosted SQLite). Locally nothing changes: without Turso settings the app keeps using `data/dukaan.db`.
 
-## Real product photos
-Products start with studio-style illustrations. To replace them with AI-generated photos, stop the server, then run this on a computer with internet:
-```bash
-npm run images                          # every product without a photo (about 490, expect 1 to 3 hours)
-npm run images -- --category=watches    # one category at a time (slug names: electronics, watches, shoes, shirts, jackets, accessories, bags, books, stationery, home-kitchen, beauty-care, sports-outdoors)
-npm run images -- --limit=20            # stop after 20 new photos
-npm run images -- --force               # redo photos that already exist
+**1. Create the database (turso.tech).** Sign up (GitHub login works), create a database, and copy two things: its URL (starts with `libsql://`) and a database auth token. Button names on the site may differ slightly from this description.
+
+**2. Fill the hosted database once, from your computer.** In a PowerShell terminal inside the project, set the two values for this terminal only, seed, then remove them so your local site keeps using the local file:
+```powershell
+$env:TURSO_DATABASE_URL="libsql://your-db.turso.io"
+$env:TURSO_AUTH_TOKEN="your-token"
+npm run seed
+Remove-Item Env:TURSO_DATABASE_URL, Env:TURSO_AUTH_TOKEN
 ```
-You can stop with `Ctrl+C` at any time and run the command again later; finished photos are kept. Photos are saved in `public/img/products/` (about 60 to 100 KB each, roughly 40 MB in total). After they are generated, commit them (`git add -A`, `git commit`, `git push`) so a deployed site shows them too. The script uses the free Pollinations service. If it is busy it retries and keeps the old picture for any failure. `npm run seed` keeps using existing photos. You can also upload your own photo for any product in **Admin > Products**.
+Your `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env` become the admin login. Seeding a hosted database never creates demo customers.
+
+**3. Deploy (vercel.com).** Sign in with GitHub, choose **Add New > Project**, import `dukaan-ecommerce`, leave the Framework Preset as **Other** and the build settings empty. Add these Environment Variables, then **Deploy**:
+
+| Key | Value |
+|---|---|
+| `TURSO_DATABASE_URL` | your `libsql://` URL |
+| `TURSO_AUTH_TOKEN` | your token |
+| `JWT_SECRET` | a long random text |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | the same admin login you seeded |
+| `ALLOW_DEMO_PAYMENTS` | `1` only if you want the demo payment gateway on a demo site |
+
+Orders, accounts and admin changes now persist in Turso, and admin image uploads are stored in the database. To change code later, `git push` and Vercel redeploys. To change products permanently, edit `server/catalog.js` and re-run the seed step (this resets orders and accounts, so only do it before real use).
+
+Notes: Vercel's free Hobby plan is meant for personal, non-commercial use, and both Vercel and Turso have usage limits, so check their current plans before running a real shop. A real payment gateway also needs `PUBLIC_URL` and `PAYMENT_WEBHOOK_SECRET`.
+
+### Other hosts
+Any host that runs Node (Render, Railway, a VPS) works with `npm start`. Set `NODE_ENV=production`, `JWT_SECRET`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Without Turso, the SQLite file needs a persistent disk (`DB_PATH`).
+
+## Online payments
+Payments use the standard **hosted checkout** design: the customer is redirected to the payment provider's page, pays there, and a **signed webhook** tells the server the order is paid. Card details never touch this server.
+
+- `PAYMENT_PROVIDER=mock` (default) is a **demo gateway** for development and presentations. It is automatically **disabled in production** so nobody can mark orders paid on a live site. For a public demo only, set `ALLOW_DEMO_PAYMENTS=1`.
+- **Stripe does not accept businesses registered in Pakistan.** Use a local gateway such as Safepay, PayFast, JazzCash or Easypaisa. This needs a merchant account with that provider.
+- To add a real gateway: copy `server/payments/providers/_template.js`, implement `createSession` and `verifyWebhook` from the provider's current official documentation, register it in `server/payments/index.js`, then set `PAYMENT_PROVIDER`, the provider's keys, `PUBLIC_URL` and `PAYMENT_WEBHOOK_SECRET`. The webhook URL to give the provider is `https://your-site/api/payments/webhook/<provider>`. A real gateway must be able to reach that address, so it needs a public site.
+- Cash on Delivery keeps working without any provider.
+
+## Product photos
+Products start with clean placeholder cards. Three ways to get real pictures:
+
+1. **Real stock photos (recommended).** Get a free key at pexels.com/api, add `PEXELS_API_KEY=...` to `.env`, stop the server and run `npm run photos` (or `npm run photos -- --category=watches`). It handles Pexels' hourly limit and continues when you run it again. Stock photos show the product type, not your exact item.
+2. **Your own photos.** Upload one per product in **Admin > Products**, or save `public/img/products/<product-slug>.jpg` and run `npm run seed`.
+3. **AI-generated photos.** `npm run images` uses a free third-party service that may refuse or throttle requests; results can look odd.
+
+After adding photos, commit and push them so a deployed site shows them too.
 
 ## Notes and limitations
-- Card payment is a **demo gateway**. Nothing is charged and only the last 4 digits are stored. Integrate a real provider (for example Stripe, JazzCash or Easypaisa) before going live.
-- AI photos can look imperfect (hands, text, small details). Check them and replace any you do not like from the admin panel.
+- The online payment gateway included is a **demo**. A real Pakistani gateway adapter is needed before taking real payments.
+- The About, FAQ, Shipping, Privacy and Terms texts are templates in `public/js/pages/info.js`. Edit them to match your real business and have a professional review the legal pages before launch.
 - Live courier tracking and mobile apps are out of scope, as stated in the proposal.
 
 ## Future work

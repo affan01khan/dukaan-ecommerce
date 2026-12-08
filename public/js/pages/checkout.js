@@ -14,6 +14,7 @@ export default async function checkout({ view, title }) {
   const prov = state.config.provinces;
 
   render(view, html`<div class="container"><div class="page-head"><h1>Checkout</h1></div>
+  <ol class="progress" aria-label="Checkout progress"><li class="done">Cart</li><li class="now">Details and payment</li><li>Confirmation</li></ol>
   <form id="co" class="two-col" novalidate>
     <div class="stack">
       <section class="panel"><h2>Delivery address</h2>
@@ -31,13 +32,7 @@ export default async function checkout({ view, title }) {
       </section>
       <section class="panel"><h2>Payment</h2>
         <label class="choice"><input type="radio" name="pay" value="cod" checked><span><b>Cash on Delivery</b><small>Pay in cash when your order arrives.</small></span></label>
-        <label class="choice"><input type="radio" name="pay" value="card"><span><b>Credit or debit card (test mode)</b><small>Demo gateway. No real charge. Use 4242 4242 4242 4242, any future date and any CVV.</small></span></label>
-        <div id="card" class="hidden" style="margin-top:1rem">
-          <div class="field"><label for="c-num">Card number</label><input id="c-num" name="number" inputmode="numeric" autocomplete="cc-number" placeholder="4242 4242 4242 4242" maxlength="23"></div>
-          <div class="grid3"><div class="field"><label for="c-name">Name on card</label><input id="c-name" name="card_name" autocomplete="cc-name"></div>
-            <div class="field"><label for="c-exp">Expiry (MM/YY)</label><input id="c-exp" name="expiry" autocomplete="cc-exp" placeholder="12/30" maxlength="5"></div>
-            <div class="field"><label for="c-cvv">CVV</label><input id="c-cvv" name="cvv" inputmode="numeric" autocomplete="cc-csc" maxlength="4"></div></div>
-        </div>
+        ${state.config.online_payment ? html`<label class="choice"><input type="radio" name="pay" value="card"><span><b>${state.config.online_payment}</b><small>You will be taken to the secure payment page and brought back here. We never see or store your card details.</small></span></label>` : ''}
       </section>
       <section class="panel"><h2>Order notes <span class="muted" style="font-weight:400;font-size:.9rem">(optional)</span></h2><textarea name="notes" maxlength="300" placeholder="Delivery instructions, landmark, preferred time…" aria-label="Order notes"></textarea></section>
     </div>
@@ -57,13 +52,8 @@ export default async function checkout({ view, title }) {
   const toggle = () => {
     const a = form.elements.addr?.value ?? form.querySelector('[name=addr]').value;
     $('#new-addr', view).classList.toggle('hidden', a !== 'new');
-    $('#card', view).classList.toggle('hidden', form.elements.pay.value !== 'card');
   };
   form.addEventListener('change', toggle);
-  const num = $('#c-num', view);
-  num.addEventListener('input', () => { num.value = num.value.replace(/\D/g, '').slice(0, 19).replace(/(.{4})/g, '$1 ').trim(); });
-  const exp = $('#c-exp', view);
-  exp.addEventListener('input', () => { let d = exp.value.replace(/\D/g, '').slice(0, 4); exp.value = d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d; });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -71,11 +61,12 @@ export default async function checkout({ view, title }) {
     const body = { payment_method: f.pay, notes: f.notes, coupon: state.cart.coupon || undefined };
     if (f.addr !== 'new') body.address_id = Number(f.addr);
     else { body.address = { label: 'Home', full_name: f.full_name, phone: f.phone, line1: f.line1, city: f.city, province: f.province, postal_code: f.postal_code }; body.save_address = !!f.save_address; }
-    if (f.pay === 'card') body.card = { number: f.number, name: f.card_name, expiry: f.expiry, cvv: f.cvv };
     const btn = $('#place', view); setBusy(btn, true, 'Placing order…'); $('#err', view).textContent = '';
     try {
-      const { order } = await api('/orders', { method: 'POST', body });
+      const { order, payment_url } = await api('/orders', { method: 'POST', body });
       await setCoupon('');
+      await refreshCart();
+      if (payment_url) { toast('Order created. Taking you to the payment page…'); location.href = payment_url; return; }
       toast('Order placed. Thank you!');
       go(`/orders/${order.id}?placed=1`);
     } catch (err) {

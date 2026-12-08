@@ -35,11 +35,18 @@ export default async function order({ view, params, query, title }) {
   const { order: o } = await api(`/orders/${params[0]}`);
   title(`Order ${o.order_no}`);
   render(view, html`<div class="container">
+    ${query.paid === '1' ? html`<div class="panel" style="margin-top:1.5rem;border-color:var(--ok)"><h2 style="margin:0 0 .25rem">Payment received</h2><p class="muted" style="margin:0">Thank you. Your payment for <b>${o.order_no}</b> was successful.</p></div>` : ''}
+    ${query.paid === '0' ? html`<div class="panel" style="margin-top:1.5rem;border-color:var(--danger)"><h2 style="margin:0 0 .25rem">Payment not completed</h2><p class="muted" style="margin:0">Your order is saved but unpaid. You can try again below.</p></div>` : ''}
     ${query.placed ? html`<div class="panel" style="margin-top:1.5rem;border-color:var(--ok)"><h2 style="margin:0 0 .25rem">Thank you, your order is placed</h2><p class="muted" style="margin:0">We sent it to the store team. Keep your order number handy: <b>${o.order_no}</b>.</p></div>` : ''}
     <div class="page-head row spread"><div><h1>Order ${o.order_no} ${badge(o.status)}</h1><p class="muted">Placed on ${fmtDate(o.created_at)}</p></div>
-      <div class="row no-print"><button class="btn secondary" id="print">Print invoice</button>${['pending', 'confirmed'].includes(o.status) ? html`<button class="btn secondary danger" id="cancel">Cancel order</button>` : ''}</div></div>
+      <div class="row no-print">${o.payment_method === 'card' && o.payment_status === 'unpaid' && o.status !== 'cancelled' ? html`<button class="btn" id="paynow">Pay now ${money(o.total)}</button>` : ''}<button class="btn secondary" id="print">Print invoice</button>${['pending', 'confirmed'].includes(o.status) ? html`<button class="btn secondary danger" id="cancel">Cancel order</button>` : ''}</div></div>
     ${orderBody(o)}
     <p class="no-print" style="margin-top:1.5rem"><a href="#/orders">Back to all orders</a></p></div>`);
+  $('#paynow', view)?.addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    try { const { payment_url } = await api(`/orders/${o.id}/pay`, { method: 'POST' }); location.href = payment_url; }
+    catch (err) { toast(err.message, 'err'); e.target.disabled = false; }
+  });
   $('#print', view).addEventListener('click', () => window.print());
   $('#cancel', view)?.addEventListener('click', async () => {
     if (!(await confirmDialog('The items will go back into stock and this cannot be undone.', { confirmText: 'Cancel order', danger: true, title: 'Cancel this order?' }))) return;

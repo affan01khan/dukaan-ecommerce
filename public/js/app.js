@@ -1,4 +1,5 @@
 import { html, raw, render, $, $$, toast, esc } from './ui.js';
+import { api } from './api.js';
 import { state, init, subscribe, addToCart, toggleWishlist, signOut, isAdmin } from './store.js';
 
 const view = () => $('#view');
@@ -14,6 +15,7 @@ const R = [
   [/^\/orders\/(\d+)$/, () => import('./pages/order.js'), 'auth'],
   [/^\/account$/, () => import('./pages/account.js'), 'auth'],
   [/^\/wishlist$/, () => import('./pages/wishlist.js'), 'auth'],
+  [/^\/(about|contact|faq|shipping|privacy|terms)$/, () => import('./pages/info.js')],
   [/^\/login$/, () => import('./pages/auth.js')],
   [/^\/register$/, () => import('./pages/auth.js')],
   [/^\/admin$/, () => import('./admin/dashboard.js'), 'admin'],
@@ -23,6 +25,8 @@ const R = [
   [/^\/admin\/users$/, () => import('./admin/users.js'), 'admin'],
   [/^\/admin\/coupons$/, () => import('./admin/coupons.js'), 'admin'],
   [/^\/admin\/reviews$/, () => import('./admin/reviews.js'), 'admin'],
+  [/^\/admin\/messages$/, () => import('./admin/messages.js'), 'admin'],
+  [/^\/admin\/subscribers$/, () => import('./admin/subscribers.js'), 'admin'],
 ];
 
 export const go = (path) => { location.hash = '#' + path; };
@@ -80,16 +84,23 @@ function shell() {
   <main id="view" tabindex="-1"></main>
   <footer class="footer"><div class="container">
     <div class="cols">
-      <div><a class="logo" href="#/">dukaan<i></i></a><p class="muted" style="margin-top:.6rem;max-width:28ch">Quality everyday products, delivered across Pakistan with Cash on Delivery.</p></div>
-      <div><h4>Shop</h4><ul><li><a href="#/shop">All products</a></li><li><a href="#/shop?featured=1">Featured</a></li><li><a href="#/shop?sort=price_asc">Lowest price</a></li></ul></div>
+      <div><a class="logo" href="#/">dukaan<i></i></a><p class="muted" style="margin-top:.6rem;max-width:30ch">Quality everyday products, delivered across Pakistan with Cash on Delivery.</p>
+        <form id="news" class="news"><label for="nl" class="sr">Email for offers</label><input id="nl" type="email" name="email" placeholder="Your email for offers" required><button class="btn sm">Subscribe</button></form><p class="news-msg muted" role="status"></p></div>
+      <div><h4>Shop</h4><ul><li><a href="#/shop">All products</a></li><li><a href="#/shop?deals=1&sort=discount">Deals</a></li><li><a href="#/shop?featured=1">Featured</a></li><li><a href="#/shop?sort=price_asc">Lowest price</a></li></ul></div>
       <div><h4>Account</h4><ul><li><a href="#/account">My profile</a></li><li><a href="#/orders">Track orders</a></li><li><a href="#/wishlist">Wishlist</a></li></ul></div>
-      <div><h4>Help</h4><ul><li>Cash on Delivery</li><li>Free delivery over Rs ${state.config.freeShippingOver.toLocaleString('en-PK')}</li><li>Cancel before shipping</li></ul></div>
+      <div><h4>Help</h4><ul><li><a href="#/faq">FAQ</a></li><li><a href="#/shipping">Shipping and returns</a></li><li><a href="#/contact">Contact us</a></li><li><a href="#/about">About us</a></li></ul></div>
     </div>
-    <div class="fine">© ${new Date().getFullYear()} Dukaan. All rights reserved.</div>
+    <div class="fine row spread"><span>© ${new Date().getFullYear()} Dukaan. All rights reserved.</span><span><a href="#/privacy">Privacy</a> · <a href="#/terms">Terms</a></span></div>
   </div></footer>`;
   $('#search-form').addEventListener('submit', (e) => {
     e.preventDefault();
     go('/shop' + qs({ q: new FormData(e.target).get('q').trim() }));
+  });
+  $('#news').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('.news-msg');
+    try { await api('/newsletter', { method: 'POST', body: { email: new FormData(e.target).get('email') } }); e.target.reset(); msg.textContent = 'Thank you for subscribing.'; }
+    catch (err) { msg.textContent = err.message; }
   });
   renderNav();
 }

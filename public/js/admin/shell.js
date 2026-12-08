@@ -1,6 +1,6 @@
 import { html, render, $ } from '../ui.js';
 
-const LINKS = [['/admin', 'Dashboard', '📊'], ['/admin/orders', 'Orders', '🧾'], ['/admin/products', 'Products', '📦'], ['/admin/categories', 'Categories', '🗂️'], ['/admin/users', 'Users', '👥'], ['/admin/coupons', 'Coupons', '🏷️'], ['/admin/reviews', 'Reviews', '⭐']];
+const LINKS = [['/admin', 'Dashboard', '📊'], ['/admin/orders', 'Orders', '🧾'], ['/admin/products', 'Products', '📦'], ['/admin/categories', 'Categories', '🗂️'], ['/admin/users', 'Users', '👥'], ['/admin/coupons', 'Coupons', '🏷️'], ['/admin/reviews', 'Reviews', '⭐'], ['/admin/messages', 'Messages', '✉️'], ['/admin/subscribers', 'Subscribers', '📬']];
 
 /** Renders the admin layout and returns the main content element. */
 export function adminShell(view, active, heading, actions = '') {

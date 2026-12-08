@@ -7,7 +7,7 @@ flowchart LR
   E --> M[Middleware: helmet, rate limit, CSRF header, auth]
   M --> R[Routes: auth, catalog, cart, account, orders, admin]
   R --> L[lib: pricing, orders, validate]
-  L --> D[(SQLite via better-sqlite3)]
+  L --> D[(SQLite file locally or Turso hosted)]
 ```
 
 ## Modules (from the proposal)
@@ -47,7 +47,7 @@ flowchart LR
   C((Customer)) --- A1[Register / sign in]
   C --- A2[Browse, search, filter, sort]
   C --- A3[Manage cart + coupon]
-  C --- A4[Checkout COD or test card]
+  C --- A4[Checkout COD or online payment]
   C --- A5[Track / cancel orders]
   C --- A6[Reviews + wishlist + addresses]
   AD((Admin)) --- B1[Dashboard + sales CSV]
@@ -59,6 +59,21 @@ flowchart LR
 ## Order lifecycle
 `pending -> confirmed -> processing -> shipped -> delivered`; an order can be `cancelled` until it ships. Cancelling restores stock, releases the coupon use and refunds card payments. Cash on Delivery orders become `paid` on delivery.
 
+## Online payment flow
+```mermaid
+sequenceDiagram
+  participant C as Customer browser
+  participant S as Dukaan server
+  participant G as Payment gateway
+  C->>S: POST /api/orders (payment_method card)
+  S-->>C: order (unpaid) + payment_url
+  C->>G: redirected to hosted payment page
+  G-->>C: redirect back to /#/orders/:id
+  G->>S: signed webhook (paid)
+  S->>S: verify signature, mark order paid (idempotent)
+```
+The browser redirect is never trusted; only the signed webhook marks an order paid.
+
 ## Security decisions
 - Passwords hashed with bcrypt; sessions are JWTs in `httpOnly`, `SameSite=Lax` cookies.
 - State-changing API calls require an `X-Requested-With` header (CSRF defence in depth).
@@ -66,4 +81,4 @@ flowchart LR
 - Prices and totals are always computed on the server from the database, never trusted from the browser.
 - Stock is decremented with a guarded `UPDATE ... WHERE stock >= qty` inside a transaction (no overselling).
 - Helmet + Content-Security-Policy, login/register rate limits, image upload type and size limits, CSV formula-injection guard.
-- The card form is a **test-mode demo**: nothing is charged, only the last 4 digits are stored.
+- Online payment uses a hosted gateway page and a signed webhook, so card data never reaches the server. The demo gateway is disabled in production.

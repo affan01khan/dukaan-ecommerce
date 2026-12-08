@@ -1,14 +1,16 @@
 import { api } from '../api.js';
 import { html, render, money } from '../ui.js';
-import { productGrid, skeletonGrid } from '../components.js';
+import { productGrid, skeletonGrid, recentIds } from '../components.js';
 import { state } from '../store.js';
 import { go, qs } from '../app.js';
 
 export default async function home({ view, title }) {
   title('Online store');
   render(view, html`<div class="container"><div class="hero"><div></div><div></div></div>${skeletonGrid(4)}</div>`);
-  const [{ categories: all }, featured, newest] = await Promise.all([
-    api('/categories'), api('/products?featured=1&limit=8'), api('/products?sort=newest&limit=4'),
+  const rids = recentIds();
+  const [{ categories: all }, featured, newest, deals, recent] = await Promise.all([
+    api('/categories'), api('/products?featured=1&limit=8'), api('/products?sort=newest&limit=4'), api('/products?deals=1&sort=discount&in_stock=1&limit=4'),
+    rids.length ? api('/products?ids=' + rids.join(',')) : Promise.resolve({ products: [] }),
   ]);
 
   const categories = [...all].sort((a, b) => b.product_count - a.product_count || a.name.localeCompare(b.name));
@@ -36,11 +38,16 @@ export default async function home({ view, title }) {
       <a class="btn lg" href="#/shop">Start shopping</a>
     </section>
 
+    <div class="section-head"><h2>Biggest discounts</h2><a href="#/shop?deals=1&sort=discount">See all deals</a></div>
+    ${productGrid(deals.products)}
+
     <div class="section-head"><h2>Featured picks</h2><a href="#/shop?featured=1">See all featured</a></div>
     ${productGrid(featured.products)}
 
     <div class="section-head"><h2>New arrivals</h2><a href="#/shop?sort=newest">See all new</a></div>
     ${productGrid(newest.products)}
+
+    ${recent.products.length ? html`<div class="section-head"><h2>Recently viewed</h2></div>${productGrid(rids.map((id) => recent.products.find((p) => p.id === id)).filter(Boolean).slice(0, 4))}` : ''}
   </div>`);
 
   view.querySelector('#hero-search').addEventListener('submit', (e) => {
